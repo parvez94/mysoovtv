@@ -133,7 +133,7 @@ router.post(
       if (!settings) {
         settings = await Settings.create({
           storageProvider: 'local',
-          localStorageConfig: { enabled: true, maxSizeGB: 75 },
+          localStorageConfig: { enabled: true },
           cloudinaryConfig: { enabled: true },
           youtubeConfig: { enabled: false },
         });

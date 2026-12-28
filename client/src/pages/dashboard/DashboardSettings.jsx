@@ -789,8 +789,7 @@ const DashboardSettings = () => {
     storageProvider: 'local',
     youtubeConfigured: false,
     localStorageEnabled: true,
-    localStorageUsed: 0,
-    localStorageMax: 75,
+    diskSpace: null,
   });
   const [savingStorage, setSavingStorage] = useState(false);
 
@@ -1132,9 +1131,7 @@ const DashboardSettings = () => {
         storageProvider: response.data.storageProvider || 'local',
         youtubeConfigured: response.data.youtubeConfigured || false,
         localStorageEnabled: response.data.localStorageConfig?.enabled || true,
-        localStorageUsed:
-          response.data.localStorageConfig?.diskSpace?.usedGB || 0,
-        localStorageMax: response.data.localStorageConfig?.maxSizeGB || 75,
+        diskSpace: response.data.localStorageConfig?.diskSpace || null,
       });
     } catch (err) {}
   };
@@ -1828,11 +1825,27 @@ const DashboardSettings = () => {
                       style={{
                         marginTop: '8px',
                         fontSize: '13px',
-                        color: '#4caf50',
+                        color:
+                          storageSettings.diskSpace?.usedPercent >= 90
+                            ? '#f44336'
+                            : storageSettings.diskSpace?.usedPercent >= 75
+                            ? '#ff9800'
+                            : '#4caf50',
                       }}
                     >
-                      💾 {storageSettings.localStorageUsed.toFixed(2)} GB /{' '}
-                      {storageSettings.localStorageMax} GB used
+                      {storageSettings.diskSpace ? (
+                        <>
+                          💾 {storageSettings.diskSpace.usedGB.toFixed(2)} GB /{' '}
+                          {storageSettings.diskSpace.totalGB.toFixed(2)} GB used
+                          ({storageSettings.diskSpace.usedPercent}%) ·{' '}
+                          {storageSettings.diskSpace.freeGB.toFixed(2)} GB free
+                          <br />
+                          Mysoov uploads:{' '}
+                          {storageSettings.diskSpace.uploadsGB.toFixed(2)} GB
+                        </>
+                      ) : (
+                        'Disk usage unavailable'
+                      )}
                     </div>
                   )}
                 </RadioDescription>

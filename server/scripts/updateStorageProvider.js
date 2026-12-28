@@ -23,7 +23,6 @@ const updateStorageProvider = async () => {
         storageProvider: 'local',
         localStorageConfig: {
           enabled: true,
-          maxSizeGB: 75,
         },
         cloudinaryConfig: {
           enabled: true,
@@ -43,13 +42,9 @@ const updateStorageProvider = async () => {
       if (!settings.localStorageConfig) {
         settings.localStorageConfig = {
           enabled: true,
-          maxSizeGB: 75,
         };
       } else {
         settings.localStorageConfig.enabled = true;
-        if (!settings.localStorageConfig.maxSizeGB) {
-          settings.localStorageConfig.maxSizeGB = 75;
-        }
       }
 
       // Ensure cloudinary config exists
@@ -67,9 +62,6 @@ const updateStorageProvider = async () => {
     console.log(`   Storage Provider: ${settings.storageProvider}`);
     console.log(
       `   Local Storage Enabled: ${settings.localStorageConfig.enabled}`
-    );
-    console.log(
-      `   Local Storage Max Size: ${settings.localStorageConfig.maxSizeGB} GB`
     );
     console.log(`   Cloudinary Enabled: ${settings.cloudinaryConfig.enabled}`);
     console.log(`   YouTube Enabled: ${settings.youtubeConfig.enabled}`);

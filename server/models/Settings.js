@@ -15,10 +15,6 @@ const SettingsSchema = new mongoose.Schema(
         type: Boolean,
         default: true,
       },
-      maxSizeGB: {
-        type: Number,
-        default: 75,
-      },
     },
 
     // YouTube configuration

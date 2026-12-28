@@ -673,7 +673,7 @@ export const getStorageSettings = async (req, res, next) => {
     if (!settings) {
       settings = await Settings.create({
         storageProvider: 'local',
-        localStorageConfig: { enabled: true, maxSizeGB: 75 },
+        localStorageConfig: { enabled: true },
         cloudinaryConfig: { enabled: true },
         youtubeConfig: { enabled: false, defaultPrivacy: 'unlisted' },
       });
@@ -694,8 +694,8 @@ export const getStorageSettings = async (req, res, next) => {
       success: true,
       storageProvider: settings.storageProvider,
       localStorageConfig: {
-        ...settings.localStorageConfig,
-        diskSpace: diskSpace,
+        enabled: settings.localStorageConfig?.enabled ?? true,
+        diskSpace,
       },
       cloudinaryConfig: settings.cloudinaryConfig,
       youtubeConfig: {
@@ -742,10 +742,7 @@ export const updateStorageSettings = async (req, res, next) => {
     if (!settings) {
       settings = await Settings.create({
         storageProvider: storageProvider || 'local',
-        localStorageConfig: localStorageConfig || {
-          enabled: true,
-          maxSizeGB: 75,
-        },
+        localStorageConfig: localStorageConfig || { enabled: true },
         cloudinaryConfig: cloudinaryConfig || { enabled: true },
         youtubeConfig: youtubeConfig || {
           enabled: false,

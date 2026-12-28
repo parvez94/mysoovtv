@@ -188,43 +188,48 @@ export const getLocalFileStats = async (publicId) => {
   }
 };
 
+const toGB = (bytes) => parseFloat((bytes / 1024 ** 3).toFixed(2));
+
+// Total size of a directory in bytes, including subdirectories
+const getDirSize = async (dirPath) => {
+  let total = 0;
+  const entries = await fs.promises.readdir(dirPath, { withFileTypes: true });
+
+  for (const entry of entries) {
+    const entryPath = path.join(dirPath, entry.name);
+    try {
+      if (entry.isDirectory()) {
+        total += await getDirSize(entryPath);
+      } else if (entry.isFile()) {
+        total += (await fs.promises.stat(entryPath)).size;
+      }
+    } catch (error) {
+      // A file can be deleted while we are counting; skip it
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+
+  return total;
+};
+
 /**
- * Check available disk space
- * @returns {Promise<object>} - Disk space info
+ * Read real disk usage from the server
+ * total/used/free describe the whole disk that holds the uploads folder
+ * (same numbers as `df -h`); uploads is only what this app has stored.
+ * @returns {Promise<object>} - Disk space info in GB
  */
 export const getDiskSpace = async () => {
   try {
-    // Calculate total size of uploads directory
-    const calculateDirSize = (dirPath) => {
-      let totalSize = 0;
-
-      if (!fs.existsSync(dirPath)) return 0;
-
-      const files = fs.readdirSync(dirPath);
-
-      for (const file of files) {
-        const filePath = path.join(dirPath, file);
-        const stats = fs.statSync(filePath);
-
-        if (stats.isDirectory()) {
-          totalSize += calculateDirSize(filePath);
-        } else {
-          totalSize += stats.size;
-        }
-      }
-
-      return totalSize;
-    };
-
-    const usedSpace = calculateDirSize(UPLOAD_BASE_DIR);
-
-    // Convert bytes to GB
-    const usedSpaceGB = (usedSpace / (1024 * 1024 * 1024)).toFixed(2);
+    const stats = await fs.promises.statfs(UPLOAD_BASE_DIR);
+    const used = (stats.blocks - stats.bfree) * stats.bsize;
+    const free = stats.bavail * stats.bsize;
 
     return {
-      used: usedSpace,
-      usedGB: parseFloat(usedSpaceGB),
-      path: UPLOAD_BASE_DIR,
+      totalGB: toGB(stats.blocks * stats.bsize),
+      usedGB: toGB(used),
+      freeGB: toGB(free),
+      usedPercent: Math.ceil((used / (used + free)) * 100),
+      uploadsGB: toGB(await getDirSize(UPLOAD_BASE_DIR)),
     };
   } catch (error) {
     throw new Error(`Failed to get disk space: ${error.message}`);
