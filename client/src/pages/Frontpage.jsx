@@ -5,34 +5,15 @@ import axios from 'axios';
 import { useDispatch, useSelector } from 'react-redux';
 import { openModal } from '../redux/modal/modalSlice';
 import {
-  FaHeart,
-  FaStar,
-  FaFire,
-  FaRocket,
-  FaCrown,
-  FaGem,
-  FaTrophy,
-  FaGift,
-  FaBolt,
-  FaMagic,
-  FaSmile,
-  FaThumbsUp,
   FaCheck,
   FaUser,
-  FaUsers,
-  FaUserFriends,
-  FaPlay,
-  FaFilm,
-  FaCamera,
-  FaMusic,
-  FaHeadphones,
   FaPhone,
   FaEnvelope,
   FaMapMarkerAlt,
   FaFolder,
-  FaImages,
 } from 'react-icons/fa';
 import { MdClose } from 'react-icons/md';
+import { ICON_MAP } from './frontpageIcons';
 
 const Container = styled.div`
   font-family: 'IBM Plex Sans', sans-serif;
@@ -199,7 +180,7 @@ const CodeSectionContainer = styled.div`
 const CodeLabel = styled.label`
   font-size: 1.8rem;
   font-weight: 600;
-  color: #000;
+  color: ${(props) => props.$color || '#000'};
   margin: 0;
   text-align: center;
 
@@ -787,7 +768,7 @@ const SuccessMessage = styled.div`
 `;
 
 // Slider Component
-const Slider = ({ items }) => {
+const Slider = ({ items, preview }) => {
   const [currentSlide, setCurrentSlide] = useState(0);
 
   useEffect(() => {
@@ -801,6 +782,7 @@ const Slider = ({ items }) => {
   }, [items.length]);
 
   if (!items || items.length === 0) {
+    if (!preview) return null;
     return (
       <SliderSection>
         <div
@@ -808,26 +790,29 @@ const Slider = ({ items }) => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            height: '100%',
-            background: 'var(--secondary-color)',
-            color: 'var(--text-secondary)',
+            height: '240px',
+            background: '#262a35',
+            color: '#a3a7b5',
           }}
         >
-          No slider items available
+          Your images and videos appear here
         </div>
       </SliderSection>
     );
   }
 
+  // Items can be removed while this is on screen
+  const activeSlide = currentSlide % items.length;
+
   return (
     <SliderSection>
       <SliderContainer>
         {items.map((item, index) => (
-          <Slide key={index} $active={currentSlide === index}>
+          <Slide key={index} $active={activeSlide === index}>
             {item.type === 'video' ? (
               <video
                 src={item.url}
-                autoPlay={currentSlide === index}
+                autoPlay={activeSlide === index}
                 loop
                 muted
                 playsInline
@@ -843,7 +828,7 @@ const Slider = ({ items }) => {
             {items.map((_, index) => (
               <Dot
                 key={index}
-                $active={currentSlide === index}
+                $active={activeSlide === index}
                 onClick={() => setCurrentSlide(index)}
               />
             ))}
@@ -852,31 +837,6 @@ const Slider = ({ items }) => {
       </SliderContainer>
     </SliderSection>
   );
-};
-
-// Icon mapping for FontAwesome icons
-const ICON_MAP = {
-  heart: FaHeart,
-  star: FaStar,
-  fire: FaFire,
-  rocket: FaRocket,
-  crown: FaCrown,
-  gem: FaGem,
-  trophy: FaTrophy,
-  gift: FaGift,
-  bolt: FaBolt,
-  magic: FaMagic,
-  smile: FaSmile,
-  'thumbs-up': FaThumbsUp,
-  check: FaCheck,
-  user: FaUser,
-  users: FaUsers,
-  'user-friends': FaUserFriends,
-  play: FaPlay,
-  film: FaFilm,
-  camera: FaCamera,
-  music: FaMusic,
-  headphones: FaHeadphones,
 };
 
 // Helper component to render FontAwesome icon
@@ -906,7 +866,8 @@ const IconDisplay = ({ icon, IconComponent }) => {
   return null;
 };
 
-const Frontpage = () => {
+// With preview, the page shows the draft sent by the dashboard's builder
+const Frontpage = ({ preview = false }) => {
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [codeInput, setCodeInput] = useState('');
@@ -964,9 +925,39 @@ const Frontpage = () => {
       }
     };
 
+    if (preview) return;
     fetchSettings();
     fetchCurrency();
-  }, []);
+  }, [preview]);
+
+  useEffect(() => {
+    if (!preview) return undefined;
+    let shownSection;
+    const onMessage = (e) => {
+      if (e.origin !== window.location.origin || e.source !== window.parent)
+        return;
+      if (e.data?.type !== 'frontpage-draft') return;
+      setSettings(e.data.settings);
+      setLoading(false);
+      if (e.data.section !== shownSection) {
+        shownSection = e.data.section;
+        setTimeout(() => {
+          // scrollIntoView would also scroll the dashboard around the preview
+          const target = document.querySelector(
+            `[data-section='${shownSection}']`
+          );
+          if (target)
+            window.scrollTo(0, target.getBoundingClientRect().top + window.scrollY);
+        }, 50);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    window.parent.postMessage(
+      { type: 'frontpage-preview-ready' },
+      window.location.origin
+    );
+    return () => window.removeEventListener('message', onMessage);
+  }, [preview]);
 
   // Auto-redeem pending code after login/signup
   useEffect(() => {
@@ -1039,6 +1030,7 @@ const Frontpage = () => {
   };
 
   const handleAuthAction = (action) => {
+    if (preview) return;
     if (action === 'login') {
       dispatch(openModal({ modalType: 'login' }));
     } else if (action === 'signup' || action === 'register') {
@@ -1158,16 +1150,32 @@ const Frontpage = () => {
     );
   }
 
+  // Links and forms do nothing in the builder's preview
+  const blockInPreview = (e) => {
+    if (e.type === 'submit' || e.target.closest('a')) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
   return (
-    <Container>
+    <Container
+      {...(preview && {
+        onClickCapture: blockInPreview,
+        onSubmitCapture: blockInPreview,
+      })}
+    >
       {/* Section 1: Slider */}
       {settings.slider?.enabled && (
-        <Slider items={settings.slider.items || []} />
+        <div data-section='slider'>
+          <Slider items={settings.slider.items || []} preview={preview} />
+        </div>
       )}
 
       {/* Section 2: Happy Views */}
       {settings.happyViewsSection?.enabled && (
         <HappyViewsSection
+          data-section='happyViewsSection'
           $bgColor={settings.happyViewsSection.backgroundColor}
           $textColor={settings.happyViewsSection.textColor}
         >
@@ -1194,7 +1202,9 @@ const Frontpage = () => {
             )}
 
             <CodeSectionContainer>
-              <CodeLabel>
+              <CodeLabel
+                $color={settings.happyViewsSection.codeInput?.labelColor}
+              >
                 {settings.happyViewsSection.codeInput?.label}
               </CodeLabel>
               <CodeFormContainer as='form' onSubmit={handleCodeSubmit}>
@@ -1221,12 +1231,18 @@ const Frontpage = () => {
 
       {/* Section 4: Banner */}
       {settings.bannerSection?.enabled && (
-        <Slider items={settings.bannerSection.items || []} />
+        <div data-section='bannerSection'>
+          <Slider
+            items={settings.bannerSection.items || []}
+            preview={preview}
+          />
+        </div>
       )}
 
       {/* Section 5: Happy Team */}
       {settings.happyTeamSection?.enabled && (
         <HappyTeamSection
+          data-section='happyTeamSection'
           $bgColor={settings.happyTeamSection.backgroundColor}
           $textColor={settings.happyTeamSection.textColor}
         >
@@ -1283,6 +1299,7 @@ const Frontpage = () => {
       {/* Footer Section */}
       {settings.footerSection?.enabled && (
         <FooterSection
+          data-section='footerSection'
           $bgColor={settings.footerSection.backgroundColor}
           $textColor={settings.footerSection.textColor}
         >

@@ -73,6 +73,10 @@ const FrontpageSettingsSchema = new mongoose.Schema(
           type: String,
           default: 'Enter your code',
         },
+        labelColor: {
+          type: String,
+          default: '',
+        },
         placeholder: {
           type: String,
           default: 'Enter code here...',

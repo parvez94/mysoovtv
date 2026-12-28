@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import axios from 'axios';
 import {
   RouterProvider,
   createBrowserRouter,
@@ -94,6 +95,11 @@ const router = createBrowserRouter([
   {
     path: '/frontpage-preview',
     element: <FrontpageWrapper />,
+  },
+  {
+    // Shown inside the dashboard's frontpage builder
+    path: '/frontpage-draft',
+    element: <Frontpage preview />,
   },
   {
     path: '/reset-password/:token',
@@ -275,6 +281,16 @@ const App = () => {
 
     // Apply branding on initial load
     applyBranding();
+
+    // Then get the current branding from the server
+    axios
+      .get(`${import.meta.env.VITE_API_URL}/api/public/branding`)
+      .then(({ data }) => {
+        if (!data.branding) return;
+        localStorage.setItem('siteBranding', JSON.stringify(data.branding));
+        window.dispatchEvent(new Event('brandingUpdated'));
+      })
+      .catch(() => {});
 
     // Listen for branding updates
     const handleBrandingUpdate = () => {

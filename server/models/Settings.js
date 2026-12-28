@@ -60,6 +60,8 @@ const SettingsSchema = new mongoose.Schema(
       logo: String,
       favicon: String,
       siteName: String,
+      siteTitle: String,
+      metaDescription: String,
     },
 
     // Email configuration

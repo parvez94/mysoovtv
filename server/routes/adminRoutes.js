@@ -18,6 +18,7 @@ import {
   getPricingPlans,
   updatePricingPlans,
   getStorageSettings,
+  updateBranding,
   updateStorageSettings,
   getStripeSettings,
   updateStripeSettings,
@@ -68,6 +69,9 @@ router.put('/users/:userId/demote', demoteFromAdmin);
 // Pricing plans management
 router.get('/pricing-plans', getPricingPlans);
 router.put('/pricing-plans', updatePricingPlans);
+
+// Site branding
+router.put('/branding', updateBranding);
 
 // Storage settings management
 router.get('/storage-settings', getStorageSettings);

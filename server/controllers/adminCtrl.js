@@ -10,6 +10,7 @@ import { fileURLToPath } from 'url';
 import { isYouTubeConfigured } from '../utils/youtubeUploader.js';
 import { getDiskSpace } from '../utils/localStorage.js';
 import { deleteOwnedUpload } from '../utils/uploads.js';
+import { refreshStorageUsed } from '../utils/storageUsage.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -202,12 +203,7 @@ export const deleteVideo = async (req, res, next) => {
 
     await Video.findByIdAndDelete(videoId);
 
-    // Decrement user's storage usage if fileSize is present
-    if (video.fileSize && video.userId) {
-      await User.findByIdAndUpdate(video.userId, {
-        $inc: { storageUsed: -video.fileSize },
-      });
-    }
+    if (video.userId) await refreshStorageUsed(video.userId);
 
     res.status(200).json({
       success: true,
@@ -780,6 +776,41 @@ export const updateStorageSettings = async (req, res, next) => {
   }
 };
 
+// Get site branding (public)
+export const getBranding = async (req, res, next) => {
+  try {
+    const settings = await Settings.findOne().select('branding').lean();
+    const branding = settings?.branding;
+    res.status(200).json({ branding: branding?.siteName ? branding : null });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Update site branding
+export const updateBranding = async (req, res, next) => {
+  try {
+    const { logo, favicon, siteName, siteTitle, metaDescription } = req.body;
+    if (typeof siteName !== 'string' || !siteName.trim()) {
+      return next(createError(400, 'Site name is required'));
+    }
+
+    const settings = (await Settings.findOne()) || new Settings();
+    settings.branding = {
+      logo: logo || null,
+      favicon: favicon || null,
+      siteName: siteName.trim(),
+      siteTitle: siteTitle || '',
+      metaDescription: metaDescription || '',
+    };
+    await settings.save();
+
+    res.status(200).json({ branding: settings.branding });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Get Stripe settings
 export const getStripeSettings = async (req, res, next) => {
   try {
@@ -803,7 +834,10 @@ export const getStripeSettings = async (req, res, next) => {
       currency: settings.stripeConfig?.currency || 'usd',
       testPublishableKey: settings.stripeConfig?.testPublishableKey || '',
       livePublishableKey: settings.stripeConfig?.livePublishableKey || '',
-      webhookSecret: settings.stripeConfig?.webhookSecret || '',
+      // This is also served publicly, for the payment page
+      ...(req.user?.role === 'admin' && {
+        webhookSecret: settings.stripeConfig?.webhookSecret || '',
+      }),
       hasTestSecretKey: !!settings.stripeConfig?.testSecretKey,
       hasLiveSecretKey: !!settings.stripeConfig?.liveSecretKey,
     };
