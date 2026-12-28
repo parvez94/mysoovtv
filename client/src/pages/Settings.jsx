@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import styled from 'styled-components';
-import { useSelector } from 'react-redux';
+import axios from 'axios';
+import { useDispatch, useSelector } from 'react-redux';
+import { updateUser } from '../redux/user/userSlice';
 import SoundToggle from '../components/settings/SoundToggle';
 import { getStorageInfo } from '../utils/storageUtils';
 
@@ -172,7 +174,20 @@ const PlanBadge = styled.div`
 
 const Settings = () => {
   const { currentUser } = useSelector((state) => state.user);
+  const dispatch = useDispatch();
   const storageInfo = getStorageInfo(currentUser);
+
+  // The saved user can be out of date, so ask the server for the real figure
+  useEffect(() => {
+    if (!currentUser?._id) return;
+    axios
+      .get(`${import.meta.env.VITE_API_URL}/api/v1/users/me/storage`, {
+        withCredentials: true,
+      })
+      .then(({ data }) => dispatch(updateUser({ storageUsed: data.storageUsed })))
+      .catch(() => {});
+  }, [currentUser?._id, dispatch]);
+
   return (
     <Container>
       <Header>

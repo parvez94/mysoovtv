@@ -216,10 +216,16 @@ const UploadButton = styled.button`
   display: flex;
   align-items: center;
   gap: 5px;
-  border: 1px solid var(--secondary-color);
-  background-color: var(--secondary-color);
+  border: 1px solid #fff;
+  background-color: transparent;
+  color: #fff;
   border-radius: 3px;
   cursor: pointer;
+  transition: background-color 0.2s ease;
+
+  &:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+  }
 
   @media (max-width: 768px) {
     padding: 8px;
@@ -369,22 +375,6 @@ const Navbar = () => {
         if (savedBranding) {
           const parsed = JSON.parse(savedBranding);
           setBranding(parsed);
-
-          // Update favicon if available
-          if (parsed.favicon) {
-            const link =
-              document.querySelector("link[rel*='icon']") ||
-              document.createElement('link');
-            link.type = 'image/x-icon';
-            link.rel = 'shortcut icon';
-            link.href = parsed.favicon;
-            document.getElementsByTagName('head')[0].appendChild(link);
-          }
-
-          // Update page title if site name is available
-          if (parsed.siteName) {
-            document.title = parsed.siteName;
-          }
         }
       } catch (err) {
         // Silent fail

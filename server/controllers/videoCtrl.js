@@ -8,6 +8,7 @@ import {
   ownsUpload,
   publicIdFromUrl,
 } from '../utils/uploads.js';
+import { measuredPostSize, refreshStorageUsed } from '../utils/storageUsage.js';
 import { processVideo, createWatermarkedVideoCopy } from '../utils/videoProcessor.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -24,7 +25,12 @@ export const addVideo = async (req, res, next) => {
     }
 
     const { videoMetadata, ...videoData } = req.body;
-    const newVideo = new Video({ ...videoData, userId: req.user.id });
+    const measuredSize = await measuredPostSize(req.user.id, videoData);
+    const newVideo = new Video({
+      ...videoData,
+      userId: req.user.id,
+      fileSize: measuredSize ?? Math.max(0, Number(videoData.fileSize) || 0),
+    });
     
     const savedVideo = await newVideo.save();
     
@@ -219,7 +225,9 @@ export const updateVideo = async (req, res, next) => {
       const wasPaused = video.privacy === 'Private';
 
       const updateData = { ...req.body };
-      delete updateData.userId; // A post cannot change owner
+      // A post cannot change owner, and its size is measured by the server
+      delete updateData.userId;
+      delete updateData.fileSize;
 
       // If video was paused, keep it private and require admin approval
       if (wasPaused) {
@@ -308,11 +316,7 @@ export const deleteVideo = async (req, res, next) => {
 
       await Video.findByIdAndDelete(req.params.id);
 
-      if (video.fileSize) {
-        await User.findByIdAndUpdate(video.userId, {
-          $inc: { storageUsed: -video.fileSize },
-        });
-      }
+      await refreshStorageUsed(video.userId);
 
       res.status(200).json('Video deleted');
     } else {

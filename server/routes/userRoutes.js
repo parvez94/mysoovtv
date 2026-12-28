@@ -18,6 +18,7 @@ import {
 } from '../controllers/userCtrl.js';
 
 import { verifyToken } from '../utils/verifyToken.js';
+import { refreshStorageUsed } from '../utils/storageUsage.js';
 
 const router = express.Router();
 
@@ -26,6 +27,15 @@ router.get('/', getUsers);
 
 // Check username availability
 router.get('/check-username/:username', checkUsernameAvailability);
+
+// Get the logged-in user's real storage use
+router.get('/me/storage', verifyToken, async (req, res, next) => {
+  try {
+    res.status(200).json({ storageUsed: await refreshStorageUsed(req.user.id) });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Get user
 router.get('/:id', getUser);

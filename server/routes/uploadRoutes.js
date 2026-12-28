@@ -14,6 +14,7 @@ import {
 } from '../utils/youtubeUploader.js';
 import { uploadToLocal } from '../utils/localStorage.js';
 import { recordUpload, deleteOwnedUpload } from '../utils/uploads.js';
+import { refreshStorageUsed } from '../utils/storageUsage.js';
 
 dotenv.config();
 
@@ -119,8 +120,11 @@ router.post(
       // Determine if it's a video or image based on mimetype
       const isVideo = file.mimetype.startsWith('video/');
 
-      // Check if this is a film upload (films don't count toward profile storage)
-      const isFilmUpload = req.body.isFilm === 'true' || req.body.isFilm === true;
+      // Films and site images (logo, frontpage) don't count toward an admin's
+      // profile storage
+      const isFilmUpload =
+        req.user.role === 'admin' &&
+        (req.body.isFilm === 'true' || req.body.isSiteAsset === 'true');
 
       // Get storage settings
       let settings = await Settings.findOne();
@@ -139,7 +143,7 @@ router.post(
       // Only check storage limits for non-film uploads
       if (!isFilmUpload) {
         const totalStorageLimit = getTotalStorageLimit(user);
-        const storageUsed = user.storageUsed || 0;
+        const storageUsed = await refreshStorageUsed(user._id);
         const availableStorage = totalStorageLimit - storageUsed;
 
         if (fileSizeMB > availableStorage) {
@@ -343,7 +347,7 @@ router.post(
       const fileArray = req.files;
 
       const totalStorageLimit = getTotalStorageLimit(user);
-      const storageUsed = user.storageUsed || 0;
+      const storageUsed = await refreshStorageUsed(user._id);
       const totalFileSizeMB = fileArray.reduce(
         (sum, file) => sum + file.size / (1024 * 1024),
         0
