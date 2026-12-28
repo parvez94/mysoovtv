@@ -190,32 +190,9 @@ export const getLocalFileStats = async (publicId) => {
 
 const toGB = (bytes) => parseFloat((bytes / 1024 ** 3).toFixed(2));
 
-// Total size of a directory in bytes, including subdirectories
-const getDirSize = async (dirPath) => {
-  let total = 0;
-  const entries = await fs.promises.readdir(dirPath, { withFileTypes: true });
-
-  for (const entry of entries) {
-    const entryPath = path.join(dirPath, entry.name);
-    try {
-      if (entry.isDirectory()) {
-        total += await getDirSize(entryPath);
-      } else if (entry.isFile()) {
-        total += (await fs.promises.stat(entryPath)).size;
-      }
-    } catch (error) {
-      // A file can be deleted while we are counting; skip it
-      if (error.code !== 'ENOENT') throw error;
-    }
-  }
-
-  return total;
-};
-
 /**
  * Read real disk usage from the server
- * total/used/free describe the whole disk that holds the uploads folder
- * (same numbers as `df -h`); uploads is only what this app has stored.
+ * Covers the whole disk that holds the uploads folder (same numbers as `df -h`)
  * @returns {Promise<object>} - Disk space info in GB
  */
 export const getDiskSpace = async () => {
@@ -227,9 +204,7 @@ export const getDiskSpace = async () => {
     return {
       totalGB: toGB(stats.blocks * stats.bsize),
       usedGB: toGB(used),
-      freeGB: toGB(free),
       usedPercent: Math.ceil((used / (used + free)) * 100),
-      uploadsGB: toGB(await getDirSize(UPLOAD_BASE_DIR)),
     };
   } catch (error) {
     throw new Error(`Failed to get disk space: ${error.message}`);

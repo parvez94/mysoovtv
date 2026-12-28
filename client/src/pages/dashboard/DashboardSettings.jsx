@@ -1833,19 +1833,13 @@ const DashboardSettings = () => {
                             : '#4caf50',
                       }}
                     >
-                      {storageSettings.diskSpace ? (
-                        <>
-                          💾 {storageSettings.diskSpace.usedGB.toFixed(2)} GB /{' '}
-                          {storageSettings.diskSpace.totalGB.toFixed(2)} GB used
-                          ({storageSettings.diskSpace.usedPercent}%) ·{' '}
-                          {storageSettings.diskSpace.freeGB.toFixed(2)} GB free
-                          <br />
-                          Mysoov uploads:{' '}
-                          {storageSettings.diskSpace.uploadsGB.toFixed(2)} GB
-                        </>
-                      ) : (
-                        'Disk usage unavailable'
-                      )}
+                      {storageSettings.diskSpace
+                        ? `💾 ${storageSettings.diskSpace.usedGB.toFixed(
+                            1
+                          )} GB of ${Math.round(
+                            storageSettings.diskSpace.totalGB
+                          )} GB used`
+                        : 'Disk usage unavailable'}
                     </div>
                   )}
                 </RadioDescription>
