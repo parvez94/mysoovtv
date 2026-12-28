@@ -831,7 +831,7 @@ const Upload = () => {
         videoUrl: videoFile,
         mediaType: mediaType,
         privacy: privacy || 'Public',
-        storageProvider: videoFile?.provider || 'cloudinary',
+        storageProvider: videoFile?.provider || 'local',
       };
 
       // Include thumbnailUrl if available (for local storage videos)

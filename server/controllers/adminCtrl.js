@@ -674,7 +674,6 @@ export const getStorageSettings = async (req, res, next) => {
       settings = await Settings.create({
         storageProvider: 'local',
         localStorageConfig: { enabled: true },
-        cloudinaryConfig: { enabled: true },
         youtubeConfig: { enabled: false, defaultPrivacy: 'unlisted' },
       });
     }
@@ -692,12 +691,13 @@ export const getStorageSettings = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      storageProvider: settings.storageProvider,
+      // Cloudinary is no longer used; older settings may still name it
+      storageProvider:
+        settings.storageProvider === 'youtube' ? 'youtube' : 'local',
       localStorageConfig: {
         enabled: settings.localStorageConfig?.enabled ?? true,
         diskSpace,
       },
-      cloudinaryConfig: settings.cloudinaryConfig,
       youtubeConfig: {
         ...settings.youtubeConfig,
         isConfigured: youtubeConfigured,
@@ -715,14 +715,13 @@ export const updateStorageSettings = async (req, res, next) => {
     const {
       storageProvider,
       youtubeConfig,
-      cloudinaryConfig,
       localStorageConfig,
     } = req.body;
 
     // Validate storage provider
     if (
       storageProvider &&
-      !['local', 'cloudinary', 'youtube'].includes(storageProvider)
+      !['local', 'youtube'].includes(storageProvider)
     ) {
       return next(createError(400, 'Invalid storage provider'));
     }
@@ -743,7 +742,6 @@ export const updateStorageSettings = async (req, res, next) => {
       settings = await Settings.create({
         storageProvider: storageProvider || 'local',
         localStorageConfig: localStorageConfig || { enabled: true },
-        cloudinaryConfig: cloudinaryConfig || { enabled: true },
         youtubeConfig: youtubeConfig || {
           enabled: false,
           defaultPrivacy: 'unlisted',
@@ -756,7 +754,6 @@ export const updateStorageSettings = async (req, res, next) => {
           ...settings.localStorageConfig,
           ...localStorageConfig,
         };
-      if (cloudinaryConfig) settings.cloudinaryConfig = cloudinaryConfig;
       if (youtubeConfig)
         settings.youtubeConfig = {
           ...settings.youtubeConfig,
@@ -771,7 +768,6 @@ export const updateStorageSettings = async (req, res, next) => {
       settings: {
         storageProvider: settings.storageProvider,
         localStorageConfig: settings.localStorageConfig,
-        cloudinaryConfig: settings.cloudinaryConfig,
         youtubeConfig: settings.youtubeConfig,
       },
     });

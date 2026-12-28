@@ -1847,30 +1847,6 @@ const DashboardSettings = () => {
             </RadioOption>
 
             <RadioOption
-              $selected={storageSettings.storageProvider === 'cloudinary'}
-              onClick={() => handleStorageProviderChange('cloudinary')}
-            >
-              <RadioInput
-                type='radio'
-                name='storageProvider'
-                value='cloudinary'
-                checked={storageSettings.storageProvider === 'cloudinary'}
-                onChange={() => handleStorageProviderChange('cloudinary')}
-              />
-              <RadioContent>
-                <RadioTitle>
-                  Cloudinary
-                  <StatusBadge $configured={true}>Always Available</StatusBadge>
-                </RadioTitle>
-                <RadioDescription>
-                  Store videos on Cloudinary. Reliable CDN delivery with
-                  automatic optimization and transformations. Best for smaller
-                  video libraries.
-                </RadioDescription>
-              </RadioContent>
-            </RadioOption>
-
-            <RadioOption
               $selected={storageSettings.storageProvider === 'youtube'}
               $disabled={!storageSettings.youtubeConfigured}
               onClick={() => handleStorageProviderChange('youtube')}

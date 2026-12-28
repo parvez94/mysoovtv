@@ -1,6 +1,5 @@
 import * as dotenv from 'dotenv';
 import express from 'express';
-import { v2 as cloudinary } from 'cloudinary';
 import fs from 'fs';
 import multer from 'multer';
 import path from 'path';
@@ -54,12 +53,6 @@ const upload = multer({
       cb(new Error('Only video, image, and audio files are allowed'));
     }
   },
-});
-
-cloudinary.config({
-  cloud_name: process.env.CLOUD_NAME,
-  api_key: process.env.CLOUD_API,
-  api_secret: process.env.CLOUD_SECRET,
 });
 
 // Handle preflight requests for upload endpoint
@@ -134,7 +127,6 @@ router.post(
         settings = await Settings.create({
           storageProvider: 'local',
           localStorageConfig: { enabled: true },
-          cloudinaryConfig: { enabled: true },
           youtubeConfig: { enabled: false },
         });
       }
@@ -186,24 +178,6 @@ router.post(
             thumbnailUrl: youtubeResult.thumbnailUrl,
           };
         } catch (youtubeError) {
-          provider = 'local';
-        }
-      }
-
-      // Upload to Cloudinary
-      if (!result && provider === 'cloudinary') {
-        try {
-          const cloudinaryResult = await cloudinary.uploader.upload(file.path, {
-            folder: isVideo ? 'videos' : 'images',
-            resource_type: isVideo ? 'video' : 'image',
-          });
-
-          result = {
-            public_id: cloudinaryResult.public_id,
-            url: cloudinaryResult.secure_url,
-            provider: 'cloudinary',
-          };
-        } catch (cloudinaryError) {
           provider = 'local';
         }
       }
@@ -273,43 +247,6 @@ router.options('/upload/image', (req, res) => {
   res.status(200).end();
 });
 
-// Generate Cloudinary signature for client-side uploads
-router.post('/upload/signature', verifyToken, async (req, res) => {
-  try {
-    const timestamp = Math.round(new Date().getTime() / 1000);
-    const folder = req.body.folder || 'videos';
-    const resourceType = req.body.resourceType || 'video';
-
-    // Get user's upload limit based on subscription
-    const user = await User.findById(req.user.id);
-    if (!user) {
-      return res.status(404).json({ msg: 'User not found' });
-    }
-
-    // Generate signature for Cloudinary upload
-    // Only sign parameters that will be sent to Cloudinary
-    const paramsToSign = {
-      timestamp: timestamp,
-      folder: folder,
-    };
-
-    const signature = cloudinary.utils.api_sign_request(
-      paramsToSign,
-      process.env.CLOUD_SECRET
-    );
-
-    res.json({
-      signature,
-      timestamp,
-      cloudName: process.env.CLOUD_NAME,
-      apiKey: process.env.CLOUD_API,
-      folder,
-    });
-  } catch (err) {
-    return res.status(500).json({ msg: 'Internal server error' });
-  }
-});
-
 // Upload profile image
 router.post(
   '/upload/image',
@@ -341,30 +278,11 @@ router.post(
         return res.status(400).json({ msg: 'Image too large (max 5MB)' });
       }
 
-      // Get storage settings
-      let settings = await Settings.findOne();
-      const provider = settings?.storageProvider || 'local';
-
-      let result;
-
-      if (provider === 'cloudinary') {
-        const cloudinaryResult = await cloudinary.uploader.upload(file.path, {
-          folder: 'avatars',
-          resource_type: 'image',
-          transformation: [{ quality: 'auto', fetch_format: 'auto' }],
-        });
-        result = {
-          public_id: cloudinaryResult.public_id,
-          url: cloudinaryResult.secure_url,
-        };
-      } else {
-        // Use local storage
-        const localResult = await uploadToLocal(file.path, {
-          folder: 'avatars',
-          originalName: file.originalname,
-        });
-        result = { public_id: localResult.public_id, url: localResult.url };
-      }
+      const localResult = await uploadToLocal(file.path, {
+        folder: 'avatars',
+        originalName: file.originalname,
+      });
+      const result = { public_id: localResult.public_id, url: localResult.url };
 
       removeTmp(file.path);
 
@@ -439,49 +357,22 @@ router.post(
         });
       }
 
-      // Get storage settings
-      let settings = await Settings.findOne();
-      const provider = settings?.storageProvider || 'local';
-
-      let uploadedImages;
-
-      if (provider === 'cloudinary') {
-        // Upload all images to Cloudinary
-        const uploadPromises = fileArray.map((file) =>
-          cloudinary.uploader.upload(file.path, {
-            folder: 'images',
-            resource_type: 'image',
-          })
-        );
-
-        const results = await Promise.all(uploadPromises);
-
-        // Format results with file sizes
-        uploadedImages = results.map((result, index) => ({
-          public_id: result.public_id,
-          url: result.secure_url,
-          provider: 'cloudinary',
-          fileSize: fileArray[index].size / (1024 * 1024),
-        }));
-      } else {
-        // Upload all images to local storage
-        const uploadPromises = fileArray.map((file) =>
+      const results = await Promise.all(
+        fileArray.map((file) =>
           uploadToLocal(file.path, {
             folder: 'images',
             originalName: file.originalname,
           })
-        );
+        )
+      );
 
-        const results = await Promise.all(uploadPromises);
-
-        // Format results with file sizes
-        uploadedImages = results.map((result, index) => ({
-          public_id: result.public_id,
-          url: result.url,
-          provider: 'local',
-          fileSize: fileArray[index].size / (1024 * 1024),
-        }));
-      }
+      // Format results with file sizes
+      const uploadedImages = results.map((result, index) => ({
+        public_id: result.public_id,
+        url: result.url,
+        provider: 'local',
+        fileSize: fileArray[index].size / (1024 * 1024),
+      }));
 
       // Clean up temporary files
       fileArray.forEach((file) => removeTmp(file.path));
@@ -523,23 +414,6 @@ router.delete('/upload', verifyToken, async (req, res) => {
 
     // Delete from appropriate provider
     switch (provider) {
-      case 'cloudinary':
-        try {
-          // Determine if it's video or image based on folder in publicId
-          const resourceType =
-            publicId.includes('videos') || publicId.includes('video')
-              ? 'video'
-              : 'image';
-
-          await cloudinary.uploader.destroy(publicId, {
-            resource_type: resourceType,
-          });
-          deleted = true;
-        } catch (err) {
-          console.error('Cloudinary delete error:', err.message);
-        }
-        break;
-
       case 'youtube':
         // YouTube videos cannot be deleted via API easily
         // Would require separate implementation

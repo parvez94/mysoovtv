@@ -8,7 +8,6 @@ A modern MERN stack social media platform for sharing videos, images, and connec
 
 - Node.js 16+ and npm
 - MongoDB (local or MongoDB Atlas)
-- Cloudinary account (for media storage)
 
 ### Development Setup
 
@@ -41,7 +40,7 @@ npm run dev  # Frontend runs on port 5173
 - Node.js + Express
 - MongoDB (Mongoose)
 - Socket.io (real-time features)
-- Cloudinary (media storage)
+- Local disk (media storage, in `server/uploads`)
 - Stripe (payments)
 - YouTube API (video uploads)
 
@@ -144,11 +143,6 @@ SECRET_KEY=your_jwt_secret_key
 PORT=5100
 NODE_ENV=development
 FRONTEND_URL=http://localhost:5173
-
-# Cloudinary
-CLOUD_NAME=your_cloudinary_name
-CLOUD_API=your_cloudinary_api_key
-CLOUD_SECRET=your_cloudinary_api_secret
 
 # YouTube API (optional)
 YOUTUBE_CLIENT_ID=your_youtube_client_id

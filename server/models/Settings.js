@@ -5,6 +5,7 @@ const SettingsSchema = new mongoose.Schema(
     // Storage provider settings
     storageProvider: {
       type: String,
+      // 'cloudinary' is only kept so old settings can still be loaded and saved
       enum: ['local', 'cloudinary', 'youtube'],
       default: 'local',
     },
@@ -30,14 +31,6 @@ const SettingsSchema = new mongoose.Schema(
       },
       channelId: String,
       channelName: String,
-    },
-
-    // Cloudinary configuration
-    cloudinaryConfig: {
-      enabled: {
-        type: Boolean,
-        default: true,
-      },
     },
 
     // Stripe configuration
