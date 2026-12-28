@@ -8,7 +8,6 @@ import { NavbarUserLoading } from '../components/loading/UserInfoLoading';
 import styled from 'styled-components';
 import { IoIosSearch } from 'react-icons/io';
 import { AiOutlineUpload } from 'react-icons/ai';
-import { HiOutlinePencilAlt } from 'react-icons/hi';
 import UserMenu from './modal/UserMenu';
 import axios from 'axios';
 
@@ -221,35 +220,6 @@ const UploadButton = styled.button`
   background-color: var(--secondary-color);
   border-radius: 3px;
   cursor: pointer;
-
-  @media (max-width: 768px) {
-    padding: 8px;
-    font-size: 18px;
-
-    span {
-      display: none;
-    }
-  }
-`;
-
-const ArticleButton = styled.button`
-  font-family: var(--secondary-fonts);
-  font-size: 16px;
-  font-weight: 500;
-  padding: 8px 10px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--secondary-color);
-  background-color: transparent;
-  color: var(--secondary-color);
-  border-radius: 3px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-
-  &:hover {
-    background-color: rgba(255, 255, 255, 0.1);
-  }
 
   @media (max-width: 768px) {
     padding: 8px;
@@ -556,20 +526,12 @@ const Navbar = () => {
           </SearchContainer>
           <ButtonWrapper>
             {currentUser && currentUser.accountType !== 'happy-team' && (
-              <>
-                <Link to='/upload'>
-                  <UploadButton>
-                    <AiOutlineUpload />
-                    <span>Upload</span>
-                  </UploadButton>
-                </Link>
-                <Link to='/article/new'>
-                  <ArticleButton>
-                    <HiOutlinePencilAlt />
-                    <span>Write</span>
-                  </ArticleButton>
-                </Link>
-              </>
+              <Link to='/upload'>
+                <UploadButton>
+                  <AiOutlineUpload />
+                  <span>Upload</span>
+                </UploadButton>
+              </Link>
             )}
 
             {currentUser ? (
