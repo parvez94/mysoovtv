@@ -76,24 +76,15 @@ export const uploadToLocal = async (tempFilePath, options = {}) => {
     const destinationDir = path.join(UPLOAD_BASE_DIR, folder);
     const destinationPath = path.join(destinationDir, filename);
 
-    // Move file from temp to permanent location using streams for better performance
-    await new Promise((resolve, reject) => {
-      const readStream = fs.createReadStream(tempFilePath);
-      const writeStream = fs.createWriteStream(destinationPath);
-      
-      readStream.on('error', (err) => {
-        writeStream.destroy();
-        reject(new Error(`Read stream error: ${err.message}`));
-      });
-      writeStream.on('error', (err) => {
-        readStream.destroy();
-        reject(new Error(`Write stream error: ${err.message}`));
-      });
-      writeStream.on('finish', resolve);
-      
-      readStream.pipe(writeStream);
-    });
-    
+    // Moving is instant on the same disk; copy only if tmp is on another one
+    try {
+      await fs.promises.rename(tempFilePath, destinationPath);
+    } catch (error) {
+      if (error.code !== 'EXDEV') throw error;
+      await fs.promises.copyFile(tempFilePath, destinationPath);
+      await fs.promises.unlink(tempFilePath);
+    }
+
     // Verify file was written successfully
     if (!fs.existsSync(destinationPath)) {
       throw new Error('File was not written to destination');

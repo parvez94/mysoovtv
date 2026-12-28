@@ -5,6 +5,7 @@ import FilmDirectory from '../models/FilmDirectory.js';
 import FilmImage from '../models/FilmImage.js';
 import { createError } from '../utils/error.js';
 import { deleteOwnedUpload, publicIdFromUrl } from '../utils/uploads.js';
+import { isAwaitingWatermark, queueWatermark } from '../utils/filmWatermark.js';
 
 // These URLs are sent by the editor, so only delete files the editor uploaded
 const deleteContentFiles = async (content) => {
@@ -430,6 +431,17 @@ export const redeemContent = async (req, res, next) => {
           film: existingCopy.toObject(),
           message: 'You already own this content'
         });
+      }
+
+      // Never hand out the original while its watermarked copy is being made
+      if (isAwaitingWatermark(directFilm)) {
+        queueWatermark(directFilm);
+        return next(
+          createError(
+            409,
+            'This film is still being prepared. Please try again in a few minutes.'
+          )
+        );
       }
 
       console.log('📋 Creating film copy in redeem:', {

@@ -4,6 +4,7 @@ import { Navigate } from 'react-router-dom';
 import styled from 'styled-components';
 import axios from 'axios';
 import { Spinner } from '../../components/index';
+import { uploadFilm } from '../../utils/uploadFilm';
 import {
   FaTrash,
   FaPlus,
@@ -15,6 +16,12 @@ import {
   FaFolder,
   FaArrowLeft,
 } from 'react-icons/fa';
+
+const WatermarkPending = styled.div`
+  margin-top: 4px;
+  font-size: 12px;
+  color: #ff9800;
+`;
 
 const Container = styled.div`
   padding: 40px;
@@ -821,38 +828,12 @@ const DashboardFilms = () => {
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
-      // Step 1: Upload video to server (respects storage provider settings)
-      const uploadFormData = new FormData();
-      uploadFormData.append('video', uploadFile);
-
-      const uploadResponse = await axios.post(
-        `${import.meta.env.VITE_API_URL}/api/v1/upload`,
-        uploadFormData,
-        {
-          withCredentials: true,
-          signal: controller.signal,
-          timeout: 3600000, // 1 hour timeout for large files
-          onUploadProgress: (progressEvent) => {
-            if (progressEvent.total) {
-              const percentCompleted = Math.round(
-                (progressEvent.loaded * 100) / progressEvent.total
-              );
-              setUploadProgress(Math.min(95, percentCompleted));
-            }
-          },
-        }
-      );
-
-      const uploadResult = {
-        url: uploadResponse.data.url,
-        public_id: uploadResponse.data.public_id,
-        provider: uploadResponse.data.provider || 'local',
-      };
-
-      // Include thumbnailUrl if server generated one
-      if (uploadResponse.data.thumbnailUrl) {
-        uploadResult.thumbnailUrl = uploadResponse.data.thumbnailUrl;
-      }
+      // Step 1: Upload the video to the server
+      const uploadResult = await uploadFilm(uploadFile, {
+        customerCode: formData.code,
+        signal: controller.signal,
+        onProgress: setUploadProgress,
+      });
 
       // Step 2: Create the film entry
       const filmData = {
@@ -871,7 +852,7 @@ const DashboardFilms = () => {
         { withCredentials: true }
       );
 
-      setSuccess('Film uploaded successfully!');
+      setSuccess('Film uploaded! Its watermark is being added in the background.');
       setShowUploadModal(false);
       setUploadFile(null);
       setFormData({ title: '', code: '', price: 0 });
@@ -1193,6 +1174,10 @@ const DashboardFilms = () => {
                 <Tr key={film._id}>
                   <Td>
                     <FilmTitle>{film.caption || 'Untitled'}</FilmTitle>
+                    {film.mediaType === 'video' &&
+                      !film.watermarkedVideoUrl?.url && (
+                        <WatermarkPending>Adding watermark…</WatermarkPending>
+                      )}
                   </Td>
                   <Td>
                     <CodeBadge>{film.customerCode}</CodeBadge>
@@ -1506,7 +1491,7 @@ const DashboardFilms = () => {
               <DragUploadArea>
                 <HiddenInput
                   type='file'
-                  accept='video/*,.mkv'
+                  accept='video/*,.mkv,.avi,.wmv,.flv,.mts,.m2ts,.ts'
                   onChange={handleFileSelect}
                 />
                 <UploadIcon>

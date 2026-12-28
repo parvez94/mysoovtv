@@ -28,6 +28,13 @@ import {
 import { verifyToken } from '../utils/verifyToken.js';
 import { verifyAdmin } from '../middlewares/adminAuth.js';
 
+import {
+  startFilmUpload,
+  uploadFilmPart,
+  finishFilmUpload,
+  cancelFilmUpload,
+} from '../controllers/filmUploadCtrl.js';
+
 const router = express.Router();
 
 // ========================================
@@ -37,6 +44,10 @@ const router = express.Router();
 // Admin routes for new film system
 router.get('/admin/films', verifyToken, verifyAdmin, getAllFilms);
 router.post('/admin/films', verifyToken, verifyAdmin, createFilm);
+router.post('/admin/uploads', verifyToken, verifyAdmin, startFilmUpload);
+router.put('/admin/uploads/:uploadId/:index', verifyToken, verifyAdmin, uploadFilmPart);
+router.post('/admin/uploads/:uploadId/complete', verifyToken, verifyAdmin, finishFilmUpload);
+router.delete('/admin/uploads/:uploadId', verifyToken, verifyAdmin, cancelFilmUpload);
 router.delete('/admin/films/:filmId', verifyToken, verifyAdmin, deleteFilm);
 router.post('/admin/regenerate-watermarks', verifyToken, verifyAdmin, regenerateAllWatermarks);
 

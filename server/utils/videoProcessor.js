@@ -153,10 +153,17 @@ export const addVideoWatermark = (videoPath, outputPath) => {
       const subFontSize = Math.floor(mainFontSize * 0.4);
       const lineSpacing = Math.floor(mainFontSize * 0.5);
 
-      // Font file path (try Arial Bold, fallback to default)
+      // Font file path (Arial Bold or its Linux equivalent, fallback to default)
       let fontfile = '';
       if (fs.existsSync('/System/Library/Fonts/Supplemental/Arial Bold.ttf')) {
         fontfile = '/System/Library/Fonts/Supplemental/Arial Bold.ttf';
+      } else if (
+        fs.existsSync(
+          '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf'
+        )
+      ) {
+        fontfile =
+          '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf';
       } else if (
         fs.existsSync('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf')
       ) {
@@ -197,7 +204,7 @@ export const addVideoWatermark = (videoPath, outputPath) => {
         .audioBitrate('192k')
         .outputOptions([
           '-preset',
-          'fast',
+          'veryfast',
           '-crf',
           '23',
           '-movflags',
@@ -215,6 +222,7 @@ export const addVideoWatermark = (videoPath, outputPath) => {
           if (progress.percent) {
           }
         })
+        .renice(10) // Let website requests go first
         .run();
     });
   });
@@ -236,7 +244,7 @@ export const createWatermarkedVideoCopy = async (
     const ext = path.extname(originalName);
     const nameWithoutExt = path.basename(originalName, ext);
 
-    const watermarkedFileName = `${nameWithoutExt}_${timestamp}_${randomString}_watermarked${ext}`;
+    const watermarkedFileName = `${nameWithoutExt}_${timestamp}_${randomString}_watermarked.mp4`;
     const uploadsDir = path.join(process.cwd(), 'uploads', 'videos');
 
     if (!fs.existsSync(uploadsDir)) {

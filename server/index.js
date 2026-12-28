@@ -95,6 +95,7 @@ import paymentRouter from './routes/paymentRoutes.js';
 import frontpageRouter from './routes/frontpageRoutes.js';
 import happyTeamRouter from './routes/happyTeamRoutes.js';
 import dataRouter from './routes/dataRoutes.js';
+import { resumePendingWatermarks } from './utils/filmWatermark.js';
 
 // Health check
 app.get('/', (req, res) => {
@@ -842,6 +843,10 @@ const startServer = async () => {
         }`
       );
     });
+
+    resumePendingWatermarks().catch((err) =>
+      console.error('Could not resume watermarks:', err.message)
+    );
 
     server.on('error', (err) => {
       console.error('Server error:', err);

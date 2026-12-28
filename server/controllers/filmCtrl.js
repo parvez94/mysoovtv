@@ -7,6 +7,7 @@ import { createError } from '../utils/error.js';
 import { sendPurchaseConfirmationEmail } from '../services/emailService.js';
 import { createWatermarkedCopy } from '../utils/watermark.js';
 import { createWatermarkedVideoCopy } from '../utils/videoProcessor.js';
+import { isAwaitingWatermark, queueWatermark } from '../utils/filmWatermark.js';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -434,65 +435,15 @@ export const addFilmToProfile = async (req, res, next) => {
       });
     }
 
-    // Auto-generate watermark if missing
-    console.log('🔍 Checking watermark for film:', {
-      filmId: film._id,
-      caption: film.caption,
-      hasWatermark: !!film.watermarkedVideoUrl,
-      watermarkUrl: film.watermarkedVideoUrl?.url,
-      mediaType: film.mediaType,
-      videoUrl: film.videoUrl?.url
-    });
-    
-    if (!film.watermarkedVideoUrl && film.mediaType === 'video' && film.videoUrl?.url) {
-      try {
-        let videoPath = film.videoUrl.url;
-        if (videoPath.startsWith('http')) {
-          const urlObj = new URL(videoPath);
-          videoPath = urlObj.pathname;
-        }
-        videoPath = videoPath.replace(/^\//, '');
-
-        const fullVideoPath = path.join(process.cwd(), videoPath);
-        
-        console.log('🎬 Attempting to create watermark:', {
-          videoPath,
-          fullVideoPath,
-          exists: fs.existsSync(fullVideoPath),
-          isUploads: videoPath.includes('/uploads/')
-        });
-        
-        if (fs.existsSync(fullVideoPath) && videoPath.includes('/uploads/')) {
-          const originalFileName = path.basename(film.videoUrl.url);
-          const watermarkResult = await createWatermarkedVideoCopy(
-            fullVideoPath,
-            originalFileName
-          );
-
-          // Convert to absolute URL
-          const backendUrl = process.env.BACKEND_URL || 'http://localhost:5100';
-          const absoluteUrl = watermarkResult.url.startsWith('http') 
-            ? watermarkResult.url 
-            : `${backendUrl}${watermarkResult.url.startsWith('/') ? '' : '/'}${watermarkResult.url}`;
-
-          film.watermarkedVideoUrl = {
-            url: absoluteUrl,
-            public_id: watermarkResult.fileName,
-          };
-          
-          console.log('✅ Watermark created and set:', film.watermarkedVideoUrl);
-          
-          if (!film.storageProvider) {
-            film.storageProvider = 'local';
-          }
-          
-          await film.save();
-        } else {
-          console.log('⚠️ Skipping watermark: file not found or not in uploads/');
-        }
-      } catch (watermarkError) {
-        console.error('❌ Auto-watermark failed:', watermarkError.message);
-      }
+    // Never hand out the original while its watermarked copy is being made
+    if (isAwaitingWatermark(film)) {
+      queueWatermark(film);
+      return next(
+        createError(
+          409,
+          'This film is still being prepared. Please try again in a few minutes.'
+        )
+      );
     }
 
     // Re-fetch film from DB to ensure we have the latest watermark
@@ -1176,72 +1127,9 @@ export const createFilm = async (req, res, next) => {
       storageProvider: storageProvider,
     });
 
-    console.log('🎬 Film created, checking watermark conditions:', {
-      caption,
-      storageProvider,
-      hasVideoUrl: !!videoUrl?.url,
-      videoUrl: videoUrl?.url,
-      hasWatermark: !!film.watermarkedVideoUrl
-    });
-    
-    if (
-      storageProvider === 'local' &&
-      videoUrl?.url &&
-      !film.watermarkedVideoUrl
-    ) {
-      try {
-        let videoPath = videoUrl.url;
-        if (videoPath.startsWith('http')) {
-          const urlObj = new URL(videoPath);
-          videoPath = urlObj.pathname;
-        }
-        videoPath = videoPath.replace(/^\//, '');
-
-        const fullVideoPath = path.join(process.cwd(), videoPath);
-
-        if (fs.existsSync(fullVideoPath)) {
-          const originalFileName = path.basename(videoUrl.url);
-          
-          const watermarkResult = await createWatermarkedVideoCopy(
-            fullVideoPath,
-            originalFileName
-          );
-
-          // Convert to absolute URL
-          const backendUrl = process.env.BACKEND_URL || 'http://localhost:5100';
-          const absoluteUrl = watermarkResult.url.startsWith('http') 
-            ? watermarkResult.url 
-            : `${backendUrl}${watermarkResult.url.startsWith('/') ? '' : '/'}${watermarkResult.url}`;
-
-          console.log('✅ Film watermark created:', absoluteUrl);
-          film.watermarkedVideoUrl = {
-            url: absoluteUrl,
-            public_id: watermarkResult.fileName,
-          };
-          await film.save();
-          console.log('💾 Watermark saved to DB:', {
-            filmId: film._id,
-            watermarkedUrl: film.watermarkedVideoUrl?.url
-          });
-          
-        } else {
-          console.error('❌ Video file not found:', fullVideoPath);
-        }
-      } catch (watermarkError) {
-        console.error('❌ Video watermark creation failed:', watermarkError.message);
-        console.error('❌ Stack:', watermarkError.stack);
-      }
-    } else {
-    }
+    queueWatermark(film);
 
     await film.populate('userId', 'username displayName displayImage');
-
-    console.log('📤 Sending response with film:', {
-      filmId: film._id,
-      caption: film.caption,
-      hasWatermark: !!film.watermarkedVideoUrl,
-      watermarkedVideoUrl: film.watermarkedVideoUrl?.url
-    });
 
     res.status(201).json({
       success: true,
@@ -1414,47 +1302,16 @@ export const searchFilmByCode = async (req, res, next) => {
     });
 
 
-    // Auto-generate watermark if missing
-    if (!film.watermarkedVideoUrl && film.mediaType === 'video' && film.videoUrl?.url) {
-      try {
-        let videoPath = film.videoUrl.url;
-        if (videoPath.startsWith('http')) {
-          const urlObj = new URL(videoPath);
-          videoPath = urlObj.pathname;
-        }
-        videoPath = videoPath.replace(/^\//, '');
-
-        const fullVideoPath = path.join(process.cwd(), videoPath);
-        
-        if (fs.existsSync(fullVideoPath) && videoPath.includes('/uploads/')) {
-          const originalFileName = path.basename(film.videoUrl.url);
-          const watermarkResult = await createWatermarkedVideoCopy(
-            fullVideoPath,
-            originalFileName
-          );
-
-          // Convert to absolute URL
-          const backendUrl = process.env.BACKEND_URL || 'http://localhost:5100';
-          const absoluteUrl = watermarkResult.url.startsWith('http') 
-            ? watermarkResult.url 
-            : `${backendUrl}${watermarkResult.url.startsWith('/') ? '' : '/'}${watermarkResult.url}`;
-
-          film.watermarkedVideoUrl = {
-            url: absoluteUrl,
-            public_id: watermarkResult.fileName,
-          };
-          
-          if (!film.storageProvider) {
-            film.storageProvider = 'local';
-          }
-          
-          await film.save();
-        }
-      } catch (watermarkError) {
-        console.error('❌ Auto-watermark failed:', watermarkError.message);
-      }
+    // Never hand out the original while its watermarked copy is being made
+    if (isAwaitingWatermark(film)) {
+      queueWatermark(film);
+      return next(
+        createError(
+          409,
+          'This film is still being prepared. Please try again in a few minutes.'
+        )
+      );
     }
-
 
     // Check if user already has this film
     const userHasFilm = await Video.findOne({
