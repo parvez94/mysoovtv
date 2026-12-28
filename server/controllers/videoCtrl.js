@@ -2,7 +2,12 @@ import Video from '../models/Video.js';
 import User from '../models/User.js';
 import Comment from '../models/Comment.js';
 import { createError } from '../utils/error.js';
-import { deleteFromLocal } from '../utils/localStorage.js';
+import Upload from '../models/Upload.js';
+import {
+  deleteOwnedUpload,
+  ownsUpload,
+  publicIdFromUrl,
+} from '../utils/uploads.js';
 import { processVideo, createWatermarkedVideoCopy } from '../utils/videoProcessor.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -19,7 +24,7 @@ export const addVideo = async (req, res, next) => {
     }
 
     const { videoMetadata, ...videoData } = req.body;
-    const newVideo = new Video({ userId: req.user.id, ...videoData });
+    const newVideo = new Video({ ...videoData, userId: req.user.id });
     
     const savedVideo = await newVideo.save();
     
@@ -82,7 +87,12 @@ export const addVideo = async (req, res, next) => {
     
     // If video has editing metadata, process it in the background
     if (videoMetadata && videoData.mediaType === 'video' && videoData.videoUrl) {
-      processVideoInBackground(savedVideo._id, videoData.videoUrl, videoMetadata);
+      processVideoInBackground(
+        savedVideo._id,
+        req.user.id,
+        videoData.videoUrl,
+        videoMetadata
+      );
     }
     
     res.status(200).json(savedVideo);
@@ -92,12 +102,17 @@ export const addVideo = async (req, res, next) => {
 };
 
 // Process video in background (non-blocking)
-async function processVideoInBackground(videoId, videoUrl, metadata) {
+async function processVideoInBackground(videoId, userId, videoUrl, metadata) {
   try {
+    // The original is deleted afterwards, so it must be the user's own upload
+    const publicId = publicIdFromUrl(videoUrl.url || videoUrl);
+    if (!(await ownsUpload(userId, publicId))) {
+      console.error('❌ Video processing refused: not an upload of this user');
+      return;
+    }
     
-    // Get video file path from URL
-    const videoPath = getLocalPathFromUrl(videoUrl.url || videoUrl);
-    if (!videoPath || !fs.existsSync(videoPath)) {
+    const videoPath = path.join(__dirname, '..', 'uploads', publicId);
+    if (!fs.existsSync(videoPath)) {
       console.error('❌ Video file not found:', videoPath);
       return;
     }
@@ -109,8 +124,13 @@ async function processVideoInBackground(videoId, videoUrl, metadata) {
     // Handle background music upload if provided
     let musicPath = null;
     if (metadata.backgroundMusic) {
-      // Music file should be uploaded separately or provided as path
-      musicPath = metadata.backgroundMusic;
+      // Music comes from /upload/audio, which only saves into the tmp folder
+      musicPath = path.join(
+        __dirname,
+        '..',
+        'tmp',
+        path.basename(String(metadata.backgroundMusic))
+      );
     }
     
     
@@ -128,8 +148,14 @@ async function processVideoInBackground(videoId, videoUrl, metadata) {
     
     await Video.findByIdAndUpdate(videoId, {
       'videoUrl.url': processedUrl,
+      'videoUrl.public_id': `videos/${outputFilename}`,
       'videoUrl.processed': true
     });
+    
+    await Upload.updateOne(
+      { publicId, userId },
+      { publicId: `videos/${outputFilename}` }
+    );
     
     // Delete original video file to save space
     if (fs.existsSync(videoPath)) {
@@ -139,20 +165,6 @@ async function processVideoInBackground(videoId, videoUrl, metadata) {
   } catch (err) {
     console.error('❌ Background video processing failed:', err);
     // Video stays with original URL if processing fails
-  }
-}
-
-// Helper function to convert URL to local file path
-function getLocalPathFromUrl(url) {
-  try {
-    const uploadsIndex = url.indexOf('/uploads/');
-    if (uploadsIndex === -1) return null;
-    
-    const relativePath = url.substring(uploadsIndex);
-    const localPath = path.join(__dirname, '..', relativePath);
-    return localPath;
-  } catch (err) {
-    return null;
   }
 }
 
@@ -207,6 +219,7 @@ export const updateVideo = async (req, res, next) => {
       const wasPaused = video.privacy === 'Private';
 
       const updateData = { ...req.body };
+      delete updateData.userId; // A post cannot change owner
 
       // If video was paused, keep it private and require admin approval
       if (wasPaused) {
@@ -271,7 +284,10 @@ export const deleteVideo = async (req, res, next) => {
       if (video.storageProvider === 'local') {
         // Delete video file
         if (video.videoUrl?.public_id) {
-          await deleteFromLocal(video.videoUrl.public_id).catch((err) =>
+          await deleteOwnedUpload(
+            video.userId,
+            video.videoUrl.public_id
+          ).catch((err) =>
             console.error('Error deleting video file:', err)
           );
         }
@@ -282,7 +298,7 @@ export const deleteVideo = async (req, res, next) => {
             const publicId =
               typeof image === 'string' ? image : image.public_id;
             if (publicId) {
-              await deleteFromLocal(publicId).catch((err) =>
+              await deleteOwnedUpload(video.userId, publicId).catch((err) =>
                 console.error('Error deleting image file:', err)
               );
             }

@@ -12,7 +12,8 @@ import {
   uploadToYouTube,
   isYouTubeConfigured,
 } from '../utils/youtubeUploader.js';
-import { uploadToLocal, deleteFromLocal } from '../utils/localStorage.js';
+import { uploadToLocal } from '../utils/localStorage.js';
+import { recordUpload, deleteOwnedUpload } from '../utils/uploads.js';
 
 dotenv.config();
 
@@ -198,6 +199,12 @@ router.post(
         if (localResult.thumbnailUrl) {
           result.thumbnailUrl = localResult.thumbnailUrl;
         }
+
+        await recordUpload(
+          req.user.id,
+          result.public_id,
+          isFilmUpload ? 0 : fileSizeMB
+        );
       }
 
       // Clean up temporary file
@@ -283,6 +290,7 @@ router.post(
         originalName: file.originalname,
       });
       const result = { public_id: localResult.public_id, url: localResult.url };
+      await recordUpload(req.user.id, result.public_id);
 
       removeTmp(file.path);
 
@@ -373,6 +381,11 @@ router.post(
         provider: 'local',
         fileSize: fileArray[index].size / (1024 * 1024),
       }));
+      await Promise.all(
+        uploadedImages.map((image) =>
+          recordUpload(req.user.id, image.public_id, image.fileSize)
+        )
+      );
 
       // Clean up temporary files
       fileArray.forEach((file) => removeTmp(file.path));
@@ -404,36 +417,29 @@ const removeTmp = (path) => {
 // Delete uploaded file (when user cancels)
 router.delete('/upload', verifyToken, async (req, res) => {
   try {
-    const { publicId, provider, fileSize } = req.body;
+    const { publicId, provider } = req.body;
 
-    if (!publicId) {
+    if (typeof publicId !== 'string' || !publicId) {
       return res.status(400).json({ msg: 'Missing publicId' });
     }
 
-    let deleted = false;
-
-    // Delete from appropriate provider
-    switch (provider) {
-      case 'youtube':
-        // YouTube videos cannot be deleted via API easily
-        // Would require separate implementation
-        return res.status(200).json({
-          msg: 'YouTube videos cannot be automatically deleted',
-          deleted: false,
-        });
-
-      case 'local':
-      default:
-        deleted = await deleteFromLocal(publicId);
-        if (deleted) {
-        }
-        break;
+    if (provider === 'youtube') {
+      // YouTube videos cannot be deleted via API easily
+      // Would require separate implementation
+      return res.status(200).json({
+        msg: 'YouTube videos cannot be automatically deleted',
+        deleted: false,
+      });
     }
 
-    // Decrement user's storage usage if file was deleted and fileSize was provided
-    if (deleted && fileSize && req.user?.id) {
+    // Only the user's own uploads can be deleted
+    const upload = await deleteOwnedUpload(req.user.id, publicId);
+    const deleted = !!upload;
+
+    // Give back the storage that was counted when the file was uploaded
+    if (upload?.countedSizeMB) {
       await User.findByIdAndUpdate(req.user.id, {
-        $inc: { storageUsed: -fileSize },
+        $inc: { storageUsed: -upload.countedSizeMB },
       });
     }
 

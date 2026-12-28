@@ -1352,18 +1352,18 @@ export const deleteFilm = async (req, res, next) => {
 
     // Delete video files from local storage if applicable
     if (film.storageProvider === 'local') {
-      const { deleteFromLocal } = await import('../utils/localStorage.js');
+      const { deleteOwnedUpload } = await import('../utils/uploads.js');
       
       // Delete original video
       if (film.videoUrl?.public_id) {
-        await deleteFromLocal(film.videoUrl.public_id).catch((err) => {
+        await deleteOwnedUpload(film.userId, film.videoUrl.public_id).catch((err) => {
           console.error('Failed to delete original video:', err);
         });
       }
       
       // Delete watermarked video
       if (film.watermarkedVideoUrl?.public_id) {
-        await deleteFromLocal(film.watermarkedVideoUrl.public_id).catch((err) => {
+        await deleteOwnedUpload(film.userId, film.watermarkedVideoUrl.public_id).catch((err) => {
           console.error('Failed to delete watermarked video:', err);
         });
       }

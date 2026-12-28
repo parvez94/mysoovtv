@@ -148,7 +148,12 @@ export const deleteFromLocal = async (publicId) => {
   try {
     if (!publicId) return false;
 
-    const filePath = path.join(UPLOAD_BASE_DIR, publicId);
+    const filePath = path.resolve(UPLOAD_BASE_DIR, publicId);
+
+    // Never touch anything outside the uploads folder
+    if (!filePath.startsWith(path.resolve(UPLOAD_BASE_DIR) + path.sep)) {
+      return false;
+    }
 
     // Check if file exists
     if (fs.existsSync(filePath)) {

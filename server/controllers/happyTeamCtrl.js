@@ -4,8 +4,18 @@ import User from '../models/User.js';
 import FilmDirectory from '../models/FilmDirectory.js';
 import FilmImage from '../models/FilmImage.js';
 import { createError } from '../utils/error.js';
-import path from 'path';
-import fs from 'fs';
+import { deleteOwnedUpload, publicIdFromUrl } from '../utils/uploads.js';
+
+// These URLs are sent by the editor, so only delete files the editor uploaded
+const deleteContentFiles = async (content) => {
+  for (const url of [
+    content.fileUrl,
+    content.watermarkedUrl,
+    content.thumbnailUrl,
+  ]) {
+    await deleteOwnedUpload(content.userId, publicIdFromUrl(url));
+  }
+};
 
 // Editor: Upload content
 export const uploadContent = async (req, res, next) => {
@@ -122,26 +132,7 @@ export const deleteOwnContent = async (req, res, next) => {
       return next(createError(403, 'You can only delete pending content'));
     }
 
-    const deleteFileFromDisk = (fileUrl) => {
-      if (!fileUrl) return;
-
-      let relativePath = fileUrl;
-      if (fileUrl.startsWith('http://') || fileUrl.startsWith('https://')) {
-        const urlObj = new URL(fileUrl);
-        relativePath = urlObj.pathname;
-      }
-
-      if (relativePath.startsWith('/uploads/')) {
-        const filePath = path.join(process.cwd(), relativePath);
-        if (fs.existsSync(filePath)) {
-          fs.unlinkSync(filePath);
-        }
-      }
-    };
-
-    deleteFileFromDisk(content.fileUrl);
-    deleteFileFromDisk(content.watermarkedUrl);
-    deleteFileFromDisk(content.thumbnailUrl);
+    await deleteContentFiles(content);
 
     if (content.status === 'approved' && content.type === 'video') {
       const film = await Video.findOne({
@@ -284,26 +275,7 @@ export const rejectContent = async (req, res, next) => {
       return next(createError(404, 'Content not found'));
     }
 
-    const deleteFileFromDisk = (fileUrl) => {
-      if (!fileUrl) return;
-
-      let relativePath = fileUrl;
-      if (fileUrl.startsWith('http://') || fileUrl.startsWith('https://')) {
-        const urlObj = new URL(fileUrl);
-        relativePath = urlObj.pathname;
-      }
-
-      if (relativePath.startsWith('/uploads/')) {
-        const filePath = path.join(process.cwd(), relativePath);
-        if (fs.existsSync(filePath)) {
-          fs.unlinkSync(filePath);
-        }
-      }
-    };
-
-    deleteFileFromDisk(content.fileUrl);
-    deleteFileFromDisk(content.watermarkedUrl);
-    deleteFileFromDisk(content.thumbnailUrl);
+    await deleteContentFiles(content);
 
     if (content.type === 'video') {
       const film = await Video.findOne({

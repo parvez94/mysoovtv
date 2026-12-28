@@ -8,7 +8,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { isYouTubeConfigured } from '../utils/youtubeUploader.js';
-import { getDiskSpace, deleteFromLocal } from '../utils/localStorage.js';
+import { getDiskSpace } from '../utils/localStorage.js';
+import { deleteOwnedUpload } from '../utils/uploads.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -178,7 +179,10 @@ export const deleteVideo = async (req, res, next) => {
     if (video.storageProvider === 'local') {
       // Delete video file
       if (video.videoUrl?.public_id) {
-        await deleteFromLocal(video.videoUrl.public_id).catch((err) =>
+        await deleteOwnedUpload(
+          video.userId,
+          video.videoUrl.public_id
+        ).catch((err) =>
           console.error('Error deleting video file:', err)
         );
       }
@@ -188,7 +192,7 @@ export const deleteVideo = async (req, res, next) => {
         for (const image of video.images) {
           const publicId = typeof image === 'string' ? image : image.public_id;
           if (publicId) {
-            await deleteFromLocal(publicId).catch((err) =>
+            await deleteOwnedUpload(video.userId, publicId).catch((err) =>
               console.error('Error deleting image file:', err)
             );
           }
